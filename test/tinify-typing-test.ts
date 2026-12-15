@@ -1,4 +1,6 @@
 import tinify from ".."
+import * as fs from "fs"
+import {Readable} from "stream"
 
 tinify.key = "YOUR_API_KEY"
 tinify.proxy = "http://user:pass@192.168.0.1:8080"
@@ -38,6 +40,12 @@ async function run() {
       .preserve("copyright", "creation")
       .preserve(["copyright", "creation"])
       .store({service: "s3", aws_access_key_id: "X", aws_secret_access_key: "X", path: "X"})
+
+    const out: Readable = tinify.fromStream(fs.createReadStream("/foo/bar"))
+      .resize({method: "fit", width: 150})
+      .toStream()
+    out.pipe(fs.createWriteStream("/foo/baz"))
+    tinify.Source.fromStream(fs.createReadStream("/foo/bar")).toStream()
   } catch (err) {
     if (err instanceof tinify.AccountError) {
       console.log("The error message is: " + err.message)
