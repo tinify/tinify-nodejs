@@ -4,6 +4,7 @@
 * Fixed `fromBuffer()` with a plain `Uint8Array`, which was sent as JSON instead of raw bytes.
 * A connection that drops while a response is being read is now retried, also on older Node versions that only report `aborted`.
 * The type declarations now reference Node's `stream` module, so TypeScript users need `@types/node`.
+* Dropped support for Node.js 14. The minimum version is now Node.js 16.
 
 ## 2.0.0
 * **Breaking:** removed the bundled CA certificate chain. TLS connections now use Node.js's default trust store, so custom roots should be supplied via `NODE_EXTRA_CA_CERTS` or `--use-system-ca`.
