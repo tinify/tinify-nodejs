@@ -40,11 +40,20 @@ Or add this to your `package.json`:
 ## Usage
 
 ```javascript
+const fs = require("fs");
+const stream = require("stream");
 const tinify = require("tinify");
 tinify.key = "YOUR_API_KEY";
 
 // Basic from file system
 tinify.fromFile("unoptimized.png").toFile("optimized.png");
+
+// Streams: pipe in, pipe out, without holding the image in memory
+stream.pipeline(
+  tinify.fromStream(fs.createReadStream("unoptimized.png")).toStream(),
+  fs.createWriteStream("optimized.png"),
+  err => { if (err) console.error(err) }
+);
 
 // From URL
 tinify.fromUrl("https://tinypng.com/images/panda-happy.png")
@@ -90,6 +99,22 @@ tinify.fromFile("upload.jpg").store({
   path: "bucket-name/images/upload.jpg"
 });
 ```
+
+### Streams
+
+`tinify.fromStream(readable)` uploads a Node.js readable stream, and
+`source.toStream()` returns a readable stream of the result. Neither one holds
+the whole image in memory.
+
+A stream can only be read once, so uploads from `fromStream` are not retried.
+Use `fromFile` or `fromBuffer` if you need automatic retries. `toStream()`
+retries once on connection or server errors until a successful response
+starts. After that, failures arrive as an `'error'` event on the stream. Use
+`stream.pipeline` (as above) or attach an `'error'` listener, otherwise an API
+error crashes the process. If an upload fails, the client destroys the input
+stream, just like `stream.pipeline` does, so file handles are not leaked.
+`fromStream` throws a `TypeError` for anything that is not a Node.js readable
+stream, or for a stream that has already ended or been destroyed.
 
 ## Running tests
 

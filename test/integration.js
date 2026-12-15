@@ -54,6 +54,26 @@ describe("client integration", function() {
     })
   })
 
+  it("should compress from stream to stream", function() {
+    const file = tmp.fileSync()
+    const input = fs.createReadStream(__dirname + "/examples/voormedia.png")
+    return new Promise(function(resolve, reject) {
+      const output = tinify.fromStream(input).toStream()
+      output.on("error", reject)
+      output.pipe(fs.createWriteStream(file.name)).on("finish", resolve).on("error", reject)
+    }).then(function() {
+      const size = fs.statSync(file.name).size
+      const contents = fs.readFileSync(file.name).toString("hex")
+
+      assert.isAbove(size, 1000)
+      assert.isBelow(size, 1500)
+
+      /* width == 137 */
+      assert.include(contents, Buffer.from([0, 0, 0, 0x89]).toString("hex"))
+      assert.notInclude(contents, Buffer.from("Copyright Voormedia").toString("hex"))
+    })
+  })
+
   it("should resize", function() {
     const file = tmp.fileSync()
     return optimized.resize({method: "fit", width: 50, height: 20}).toFile(file.name).then(function() {

@@ -206,6 +206,27 @@ describe("tinify", function() {
     })
   })
 
+  describe("fromStream", function() {
+    beforeEach(function() {
+      tinify.key = "valid"
+
+      nock("https://api.tinify.com")
+        .post("/shrink", "png file")
+        .reply(201, {}, {Location: "https://api.tinify.com/some/location"})
+
+      nock("https://api.tinify.com")
+        .get("/some/location")
+        .reply(200, "compressed file")
+    })
+
+    it("should return source", function() {
+      const source = tinify.fromStream(require("stream").Readable.from([Buffer.from("png file")]))
+      assert.instanceOf(source, tinify.Source)
+
+      return source.toBuffer()
+    })
+  })
+
   describe("fromFile", function() {
     beforeEach(function() {
       tinify.key = "valid"

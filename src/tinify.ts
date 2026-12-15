@@ -1,3 +1,5 @@
+import {Readable} from "stream"
+
 import {nodeify, Callback} from "./tinify/compat"
 
 import Client from "./tinify/Client"
@@ -64,6 +66,10 @@ class Tinify {
 
   fromBuffer(data: string | Uint8Array): Source {
     return Source.fromBuffer(data)
+  }
+
+  fromStream(stream: Readable): Source {
+    return Source.fromStream(stream)
   }
 
   fromUrl(url: string): Source {

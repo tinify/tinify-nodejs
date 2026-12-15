@@ -1,7 +1,10 @@
+import {IncomingMessage} from "http"
+import {PassThrough, Readable} from "stream"
+
 import tinify from "../tinify"
 import {readFile, Callback} from "./compat"
 
-import Client from "./Client"
+import Client, {isReadable, releaseStream, onResponseFailure, RequestBody} from "./Client"
 import Format from "./Format"
 import Result from "./Result"
 import ResultMeta from "./ResultMeta"
@@ -31,25 +34,48 @@ export default class Source {
     this._commands = commands || {}
   }
 
-  static fromFile(path: string): Source {
-    const location = readFile(path).then(data => {
-      const response = (tinify.client as Client).request("post", "/shrink", data)
-      return response.then(res => res.headers.location!)
-    })
+  /** @internal */
+  /* Uploads to /shrink and resolves with the location of the result. */
+  private static _upload(body: RequestBody, client: Client = tinify.client): Promise<string> {
+    return client.request("post", "/shrink", body).then(res => res.headers.location!)
+  }
 
-    return new tinify.Source(location)
+  static fromFile(path: string): Source {
+    return new tinify.Source(readFile(path).then(data => Source._upload(data)))
   }
 
   static fromBuffer(data: string | Uint8Array): Source {
-    const response = (tinify.client as Client).request("post", "/shrink", data)
-    const location = response.then(res => res.headers.location!)
-    return new tinify.Source(location)
+    return new tinify.Source(Source._upload(data))
+  }
+
+  static fromStream(stream: Readable): Source {
+    if (!isReadable(stream)) {
+      throw new TypeError("fromStream expects a Node.js readable stream")
+    }
+    if (stream.destroyed) {
+      throw new TypeError("fromStream received a stream that is already destroyed")
+    }
+    if (stream.readableEnded) {
+      throw new TypeError("fromStream received a stream that has already ended")
+    }
+    if ((stream as any).readable === false) {
+      throw new TypeError("fromStream expects a stream with its readable side enabled")
+    }
+
+    let client: Client
+    try {
+      client = tinify.client
+    } catch (err) {
+      /* No usable client (e.g. no key): release the input like a failed upload. */
+      releaseStream(stream)
+      throw err
+    }
+
+    return new tinify.Source(Source._upload(stream, client))
   }
 
   static fromUrl(url: string): Source {
-    const response = (tinify.client as Client).request("post", "/shrink", {source: {url}})
-    const location = response.then(res => res.headers.location!)
-    return new tinify.Source(location)
+    return new tinify.Source(Source._upload({source: {url}}))
   }
 
   preserve(options: string[]): Source
@@ -75,13 +101,7 @@ export default class Source {
   }
 
   result(): Result {
-    const commands = this._commands
-    const response = this._url.then(url => {
-      if (Object.keys(commands).length > 0) {
-        return tinify.client.request("post", url, commands)
-      }
-      return tinify.client.request("get", url)
-    })
+    const response = this._fetch((method, url, body) => tinify.client.request(method, url, body))
 
     return new tinify.Result(
       response.then(res => res.headers),
@@ -93,6 +113,46 @@ export default class Source {
   toFile(path: string, callback: Callback): void
   toFile(path: string, callback?: Callback): Promise<void> | void {
     return this.result().toFile(path, callback!)
+  }
+
+  toStream(): Readable {
+    const out = new PassThrough()
+    let response: IncomingMessage | undefined
+
+    /* If the consumer stops reading early, stop downloading too. */
+    out.on("close", () => {
+      if (response && !response.readableEnded) response.destroy()
+    })
+
+    this._fetch((method, url, body) => {
+      /* Don't start a download (which may count as a compression) that
+         nobody will read. */
+      if (out.destroyed) return Promise.resolve(undefined)
+      return tinify.client.requestStream(method, url, body, () => out.destroyed)
+    }).then(res => {
+      if (!res) return
+      response = res
+      if (out.destroyed) return res.destroy()
+
+      onResponseFailure(res, err => out.destroy(err))
+      res.pipe(out)
+    }).catch((err: Error) => {
+      out.destroy(err)
+    })
+
+    return out
+  }
+
+  /** @internal */
+  /* Fetches the result: POST with commands when there are any, else GET. */
+  private _fetch<T>(send: (method: string, url: string, body?: object) => Promise<T>): Promise<T> {
+    const commands = this._commands
+    return this._url.then(url => {
+      if (Object.keys(commands).length > 0) {
+        return send("post", url, commands)
+      }
+      return send("get", url)
+    })
   }
 
   toBuffer(): Promise<Uint8Array>
