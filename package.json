@@ -32,6 +32,7 @@
   ],
   "bugs:": "https://github.com/tinify/tinify-nodejs/issues",
   "scripts": {
+    "pretest": "test -f test/localhost-key.pem || openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=localhost -addext subjectAltName=IP:127.0.0.1,DNS:localhost -keyout test/localhost-key.pem -out test/localhost-cert.pem",
     "test": "rm -rf lib/**.{js,ts} && tsc && tsc --noEmit test/tinify-typing-test.ts && mocha --reporter dot test/*-test.js",
     "integration": "rm -rf lib/**.{js,ts} && tsc && mocha --reporter dot test/integration.js"
   },

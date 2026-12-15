@@ -3,3 +3,5 @@ yarn.lock
 
 lib/**/*.js
 lib/**/*.d.ts
+
+test/localhost-*.pem
